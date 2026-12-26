@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#170b19">
+<title>星河映像 · 金色粒子照片</title>
+<style>
+:root{color-scheme:dark;--gold:#f8d98a;--soft:#d9ad63}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#120b18;color:#f9e8c4;font-family:Georgia,"Noto Serif SC","Songti SC",serif}
+body{background:radial-gradient(ellipse at 50% 30%,#4a1d2d 0,#251321 42%,#100d1c 100%)}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(4,7,20,.45),transparent 25%,transparent 75%,rgba(4,7,20,.45)),linear-gradient(0deg,rgba(7,8,20,.72),transparent 30%,transparent 75%,rgba(7,8,20,.45))}
+header{position:fixed;top:22px;left:0;right:0;text-align:center;z-index:2;pointer-events:none;text-shadow:0 0 18px #f4c979}
+.kicker{font:11px/1.6 Arial,sans-serif;letter-spacing:.42em;color:#dcb76e}
+h1{font-weight:400;letter-spacing:.22em;font-size:clamp(23px,5vw,40px);margin:5px 0 0;color:#ffe6a6}
+.sub{font:11px Arial,sans-serif;letter-spacing:.25em;color:#d9b77b;margin-top:8px}
+.controls{position:fixed;z-index:4;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,480px);display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+button,.upload-label{border:1px solid rgba(241,204,128,.55);background:linear-gradient(135deg,rgba(95,48,49,.88),rgba(31,22,36,.92));color:#ffe6b0;border-radius:999px;padding:12px 19px;font-size:13px;letter-spacing:.08em;box-shadow:0 0 20px #d39a4520;cursor:pointer;backdrop-filter:blur(8px)}
+button:active,.upload-label:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:wait}
+.upload-label input{display:none}
+#status{position:fixed;bottom:88px;left:0;right:0;text-align:center;z-index:3;font:12px Arial,sans-serif;color:#e7c98e;text-shadow:0 1px 8px #000;pointer-events:none}
+#hint{position:fixed;top:112px;left:0;right:0;text-align:center;z-index:2;color:#d6b77f;font:11px/1.8 Arial,sans-serif;letter-spacing:.12em;opacity:.8;pointer-events:none}
+#counter{position:fixed;right:18px;top:24px;z-index:2;font:10px Arial,sans-serif;color:#d7b66f;letter-spacing:.12em}
+#gallery{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:3;display:flex;gap:8px;max-width:90vw;overflow-x:auto;padding:5px}
+.thumb{width:42px;height:42px;flex:0 0 42px;border:1px solid #cda45b88;border-radius:50%;object-fit:cover;opacity:.7;cursor:pointer}
+.thumb.active{opacity:1;border:2px solid #ffe5a0;box-shadow:0 0 16px #f4ce7c}
+#delete{position:fixed;right:18px;bottom:26px;z-index:4;padding:10px 14px;font-size:11px}
+@media(max-height:650px){header{top:10px}#hint{top:88px}.controls{bottom:12px}#status{bottom:70px}#gallery{bottom:67px}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas><div class="shade"></div>
+<header><div class="kicker">A MOMENT IN GOLDEN LIGHT</div><h1>星 河 映 像</h1><div class="sub">让每一张照片，化作星光</div></header>
+<div id="counter">2027 · NEW YEAR</div>
+<div id="hint">上传一张照片 · 看它化作漫天金色粒子</div>
+<div id="gallery"></div>
+<div id="status">星光正在等待你的照片</div>
+<div class="controls">
+<label class="upload-label">＋ 上传照片<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<button id="next">下一张照片</button>
+</div>
+<button id="delete">删除当前照片</button>
+<script>
+(() => {
+const SUPABASE_URL='https://omxldnercovvsoecfkue.supabase.co';
+const SUPABASE_KEY='sb_publishable_cyv82urZQkGRdrANSZoi8A_AEusFI7t';
+const CLOUD_NAME='cbyfbntr';
+const UPLOAD_PRESET='christmas_album';
+const TABLE='particle_photos';
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d',{alpha:true});
+const statusEl=document.getElementById('status'),fileInput=document.getElementById('file');
+let W=0,H=0,DPR=1,photos=[],current=0,particles=[],stars=[],fireworks=[],lastSwitch=0,autoTimer=0;
+const rand=(a,b)=>Math.random()*(b-a)+a;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=Math.floor(W*DPR);canvas.height=Math.floor(H*DPR);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0);makeStars();buildTargets()}
+function makeStars(){stars=Array.from({length:Math.floor(W*H/4200)},()=>({x:rand(0,W),y:rand(0,H),r:rand(.35,1.35),a:rand(.15,.8),p:rand(0,6.28)}))}
+function centerBox(){const size=Math.min(W*.72,H*.49,470);return {w:size,h:size*.78,x:W/2-size/2,y:H*.47-size*.39}}
+function buildTargets(){
+ const box=centerBox();if(!photos.length){particles=Array.from({length:520},()=>({x:rand(0,W),y:rand(0,H),tx:W/2+rand(-70,70),ty:H*.47+rand(-110,110),r:rand(.5,2),a:rand(.3,.9),h:rand(35,48),phase:rand(0,6.28)}));return}
+ const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{
+  const off=document.createElement('canvas'),o=off.getContext('2d');const iw=180,ih=145;off.width=iw;off.height=ih;
+  o.fillStyle='#160f19';o.fillRect(0,0,iw,ih);
+  const scale=Math.min(iw/img.width,ih/img.height),dw=img.width*scale,dh=img.height*scale;
+  o.drawImage(img,(iw-dw)/2,(ih-dh)/2,dw,dh);
+  const data=o.getImageData(0,0,iw,ih).data,next=[];
+  for(let y=0;y<ih;y+=2)for(let x=0;x<iw;x+=2){const i=(y*iw+x)*4,alpha=data[i+3],lum=(data[i]+data[i+1]+data[i+2])/3;if(alpha>70&&lum>16&&Math.random()<.84){next.push({tx:box.x+x/iw*box.w,ty:box.y+y/ih*box.h,r:rand(.65,1.65),h:rand(35,49),a:rand(.48,.95),phase:rand(0,6.28)});}}
+  const count=Math.max(next.length,particles.length,900);particles=Array.from({length:count},(_,i)=>{const t=next[i%Math.max(next.length,1)]||{tx:W/2+rand(-box.w,box.w),ty:H*.47+rand(-box.h,box.h),r:1,h:43,a:.5,phase:0};const old=particles[i];return {...t,x:old?.x??rand(0,W),y:old?.y??rand(0,H),vx:0,vy:0};});
+ };
+ img.onerror=()=>{statusEl.textContent='照片暂时无法显示，请换一张图片试试';};
+ img.src=photos[current].image_url;
+}
+function drawOrbits(t){ctx.save();ctx.translate(W/2,H*.57);for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(0,0,Math.min(W*.39,260)+k*18,Math.min(H*.17,120)+k*12,-.05,Math.PI*1.08,Math.PI*1.92);ctx.strokeStyle='rgba(219,174,91,'+(.18-k*.035)+')';ctx.lineWidth=.7;ctx.stroke();}ctx.restore()}
+function burst(){const x=rand(W*.18,W*.82),y=rand(H*.12,H*.42);const hue=rand(35,48);for(let i=0;i<46;i++){const a=rand(0,Math.PI*2),s=rand(.6,3);fireworks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(35,70),max:70,h:hue,r:rand(.6,1.6)})}}
+function frame(t){
+ ctx.clearRect(0,0,W,H);
+ const glow=ctx.createRadialGradient(W/2,H*.43,10,W/2,H*.43,Math.max(W,H)*.55);glow.addColorStop(0,'rgba(255,183,91,.12)');glow.addColorStop(.55,'rgba(151,70,71,.055)');glow.addColorStop(1,'rgba(5,7,18,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+ for(const s of stars){const tw=.45+.55*Math.sin(t*.001+s.p);ctx.globalAlpha=s.a*tw;ctx.fillStyle='#f6dfad';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}
+ ctx.globalAlpha=1;
+ const beam=ctx.createLinearGradient(W/2-40,0,W/2+70,H*.8);beam.addColorStop(0,'rgba(255,208,124,.025)');beam.addColorStop(.48,'rgba(255,198,111,.09)');beam.addColorStop(1,'rgba(255,208,124,0)');ctx.fillStyle=beam;ctx.fillRect(W*.27,0,W*.46,H*.85);
+ drawOrbits(t);
+ for(const p of particles){const drift=Math.sin(t*.0015+p.phase)*1.8;p.x+=(p.tx+drift-p.x)*.045;p.y+=(p.ty+Math.cos(t*.0012+p.phase)*1.6-p.y)*.045;const tw=.62+.38*Math.sin(t*.004+p.phase);ctx.globalAlpha=p.a*tw;ctx.fillStyle='hsl('+p.h+',88%,'+(64+tw*24)+'%)';ctx.shadowColor='#ffce72';ctx.shadowBlur=5;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}
+ ctx.shadowBlur=0;ctx.globalAlpha=1;
+ if(Math.random()<.008)burst();
+ for(let i=fireworks.length-1;i>=0;i--){const p=fireworks[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.018;p.life--;ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle='hsl('+p.h+',90%,75%)';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();if(p.life<=0)fireworks.splice(i,1)}
+ ctx.globalAlpha=1;requestAnimationFrame(frame)
+}
+async function api(path,options={}){const res=await fetch(SUPABASE_URL+'/rest/v1/'+path,{...options,headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json',...(options.headers||{})}});if(!res.ok)throw new Error(await res.text());return res.status===204?null:res.json()}
+async function loadPhotos(){try{photos=await api(TABLE+'?select=id,image_url,image_name,created_at&order=created_at.asc');current=Math.max(0,photos.length-1);buildTargets();renderThumbs();statusEl.textContent=photos.length?'已加载 '+photos.length+' 张星光照片':'星光已就绪，上传第一张照片吧';}catch(e){statusEl.textContent='照片列表加载失败，请刷新页面';console.error(e)}}
+function renderThumbs(){const box=document.getElementById('gallery');box.innerHTML='';photos.forEach((p,i)=>{const im=document.createElement('img');im.className='thumb'+(i===current?' active':'');im.src=p.image_url;im.alt='照片 '+(i+1);im.onclick=()=>show(i);box.appendChild(im)})}
+function show(i){if(!photos.length)return;current=(i+photos.length)%photos.length;buildTargets();renderThumbs();statusEl.textContent=photos[current].image_name||'星光照片 '+(current+1)}
+async function upload(file){if(!file)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)){statusEl.textContent='请上传 JPG、PNG 或 WebP 图片';return}if(file.size>10*1024*1024){statusEl.textContent='图片不能超过 10MB';return}
+ const label=document.querySelector('.upload-label');label.style.opacity='.5';statusEl.textContent='正在把照片化作星光…';
+ try{const form=new FormData();form.append('file',file);form.append('upload_preset',UPLOAD_PRESET);const up=await fetch('https://api.cloudinary.com/v1_1/'+CLOUD_NAME+'/image/upload',{method:'POST',body:form});const data=await up.json();if(!up.ok)throw new Error(data.error?.message||'云端上传失败');
+ const rows=await api(TABLE,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({image_url:data.secure_url,image_name:file.name})});
+ photos.push(rows[0]);current=photos.length-1;buildTargets();renderThumbs();statusEl.textContent='上传成功！照片已经化作金色粒子';}catch(e){console.error(e);statusEl.textContent='上传失败：'+(e.message||'请稍后重试')}finally{label.style.opacity='1';fileInput.value=''}}
+async function deleteCurrent(){if(!photos.length){statusEl.textContent='目前没有可删除的照片';return}const p=photos[current];if(!confirm('确定删除这张照片吗？所有访问者都会看不到它。'))return;const btn=document.getElementById('delete');btn.disabled=true;try{await api(TABLE+'?id=eq.'+encodeURIComponent(p.id),{method:'DELETE'});photos.splice(current,1);current=Math.max(0,current-1);buildTargets();renderThumbs();statusEl.textContent='照片已删除';}catch(e){statusEl.textContent='删除失败，请稍后再试';console.error(e)}finally{btn.disabled=false}}
+fileInput.addEventListener('change',e=>upload(e.target.files[0]));document.getElementById('next').onclick=()=>show(current+1);document.getElementById('delete').onclick=deleteCurrent;
+addEventListener('resize',resize);resize();loadPhotos();requestAnimationFrame(frame);setInterval(()=>{if(photos.length>1&&Date.now()-lastSwitch>9500){show(current+1);lastSwitch=Date.now()}},1000);
+})();
+</script>
+</body></html>
